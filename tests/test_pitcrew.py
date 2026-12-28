@@ -172,6 +172,26 @@ class RepoTests(unittest.TestCase):
         pitcrew.require_selftest(Fake)
 
 
+class BudgetTests(unittest.TestCase):
+    def backend(self, **usage):
+        class Fake:
+            NAME = "fake"
+
+            @staticmethod
+            def usage():
+                if not usage:
+                    raise KeyError("usedPercent")
+                return {"percent": 10.0, "extra_cents": 0, **usage}
+
+        return Fake
+
+    def test_budget(self):
+        pitcrew.check_budget(self.backend(percent=89.9))
+        for backend in (self.backend(percent=90.0), self.backend(extra_cents=1), self.backend()):
+            with self.assertRaises(pitcrew.Refused):
+                pitcrew.check_budget(backend)
+
+
 class ParseTests(unittest.TestCase):
     def test_stream(self):
         lines = [

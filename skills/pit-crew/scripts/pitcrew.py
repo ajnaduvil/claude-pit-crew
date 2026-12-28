@@ -63,8 +63,16 @@ def digest(data):
 
 # ---- usage --------------------------------------------------------------
 
+def read_usage(backend):
+    try:
+        return backend.usage()
+    except (RuntimeError, ValueError, KeyError) as error:
+        # Without it the spend limit cannot be kept, so nothing runs.
+        raise Refused(f"could not read plan usage from {backend.NAME}: {error!r}") from None
+
+
 def show_usage(backend):
-    usage = backend.usage()
+    usage = read_usage(backend)
     if usage is None:
         print(f"{backend.NAME}: this CLI does not report usage")
         return
@@ -80,7 +88,7 @@ def show_usage(backend):
 
 
 def check_budget(backend):
-    usage = backend.usage()
+    usage = read_usage(backend)
     if usage is None:
         return None
     if usage["extra_cents"] > 0:
