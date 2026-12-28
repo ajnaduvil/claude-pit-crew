@@ -13,14 +13,18 @@ state.json, written by the runner from the backend's tool tables:
   glob_tools     tools whose "pattern" argument is a file pattern
   path_keys      argument names that hold a path
   pattern_keys   argument names that hold a file pattern
+  web            web tools, allowed only in research runs (no project files there)
 
 This file imports nothing from the project, so it works under `python -I`.
 Anything it cannot understand is denied.
 """
 
+import ipaddress
 import json
 import os
+import socket
 import sys
+from urllib.parse import urlsplit
 
 
 def norm(path, box):
@@ -37,11 +41,38 @@ def escapes(pattern):
     return ".." in pattern or os.path.isabs(pattern) or pattern.startswith("~")
 
 
+def public_url(url):
+    """http(s) to a host on the public internet, never this PC or the local network."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").rstrip(".").lower()
+    if parts.scheme not in ("http", "https") or not host:
+        return False
+    try:
+        return ipaddress.ip_address(host).is_global
+    except ValueError:
+        pass
+    labels = host.split(".")
+    if len(labels) < 2 or not labels[-1].isalpha() or labels[-1] in ("local", "localhost"):
+        return False
+    try:
+        found = socket.getaddrinfo(host, None)
+        return all(ipaddress.ip_address(item[4][0].split("%")[0]).is_global for item in found)
+    except (OSError, ValueError):
+        return False
+
+
 def decide(event, state):
     box = os.path.normcase(os.path.realpath(state["box"]))
     tool = str(event.get("toolName") or event.get("tool_name") or "").lower()
     args = event.get("toolInput", event.get("tool_input"))
     if tool in state["harmless"]:
+        return True, ""
+    if tool in state.get("web", []):
+        url = args.get("url") if isinstance(args, dict) else None
+        if tool in state.get("need_url", []) and not url:
+            return False, "no address to fetch"
+        if url and not public_url(str(url)):
+            return False, f"'{url}' is not a public web address"
         return True, ""
     if tool not in state["read"] and tool not in state["write"]:
         return False, f"tool '{tool}' is not allowed"

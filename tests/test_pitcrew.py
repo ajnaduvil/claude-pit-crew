@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "skills" / "pit-crew" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -68,6 +69,45 @@ class GuardTests(unittest.TestCase):
             input="{}\n", capture_output=True, text=True,
         )
         self.assertEqual(run.returncode, 2)
+
+
+class ResearchGuardTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.state = {"box": self.temp.name, "change": [], "hidden": [".git"], **grok.WEB_GUARD}
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def decide(self, tool, **args):
+        return guard.decide({"toolName": tool, "toolInput": args}, self.state)[0]
+
+    def test_web_only(self):
+        self.assertTrue(self.decide("web_search", query="x"))
+        self.assertTrue(self.decide("web_fetch", url="https://93.184.215.14/page"))
+        for tool in ("read_file", "grep", "list_dir", "write", "search_tool", "use_tool",
+                     "run_terminal_command"):
+            self.assertFalse(self.decide(tool, target_file="a", path="a"), tool)
+
+    def test_no_local_addresses(self):
+        for url in ("http://localhost:8000/x", "http://127.0.0.1/", "http://127.1/",
+                    "http://2130706433/", "http://[::1]/", "http://192.168.1.1/",
+                    "http://10.0.0.5/", "http://169.254.169.254/", "file:///c:/x",
+                    "ftp://example.com/", "http://printer.local/", "http://router/", ""):
+            self.assertFalse(self.decide("web_fetch", url=url), url)
+
+    def test_a_name_is_judged_by_where_it_points(self):
+        for address, expected in (("93.184.215.14", True), ("127.0.0.1", False)):
+            with mock.patch.object(guard.socket, "getaddrinfo",
+                                   return_value=[(2, 1, 6, "", (address, 0))]):
+                self.assertEqual(self.decide("web_fetch", url="https://example.com/"), expected)
+
+    def test_research_command_has_no_file_tools(self):
+        command = grok.command("box", "q.md", "m", "low", 5, "rules", web=True)
+        self.assertEqual(command[command.index("--tools") + 1], "web_search,web_fetch")
+        self.assertNotIn("--disable-web-search", command)
+        work = grok.command("box", "q.md", "m", "low", 5, "rules")
+        self.assertIn("--disable-web-search", work)
 
 
 class RepoTests(unittest.TestCase):
@@ -190,6 +230,21 @@ class BudgetTests(unittest.TestCase):
         for backend in (self.backend(percent=90.0), self.backend(extra_cents=1), self.backend()):
             with self.assertRaises(pitcrew.Refused):
                 pitcrew.check_budget(backend)
+
+
+class ModelTests(unittest.TestCase):
+    def choose(self, *extra):
+        args = pitcrew.parser().parse_args(["run", "--brief", "b.md", *extra])
+        return pitcrew.choose_model(grok, args)
+
+    def test_default_is_high_and_not_fast(self):
+        self.assertEqual(self.choose(), ("grok-4.7", "high"))
+        self.assertEqual(self.choose("--effort", "low"), ("grok-4.7", "low"))
+
+    def test_fast_is_refused(self):
+        for extra in (("--model", "grok-4.7-fast"), ("--effort", "max")):
+            with self.assertRaises(pitcrew.Refused):
+                self.choose(*extra)
 
 
 class ParseTests(unittest.TestCase):

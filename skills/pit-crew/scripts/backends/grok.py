@@ -9,6 +9,7 @@ from pathlib import Path
 NAME = "grok"
 DEFAULT_MODEL = "grok-4.7"
 EFFORTS = ("low", "medium", "high")
+DEFAULT_EFFORT = "high"
 CONFIG_DIR = ".grok"
 BINARY = Path.home() / ".grok" / "bin" / ("grok.exe" if os.name == "nt" else "grok")
 TOOLS = "read_file,search_replace,write,grep,list_dir,glob,todo_write"
@@ -25,6 +26,14 @@ GUARD = {
         "target_notebook", "cwd",
     ],
     "pattern_keys": ["glob_pattern", "glob", "include"],
+}
+
+# Research runs: the web and nothing else. There are no project files to read.
+WEB_TOOLS = "web_search,web_fetch"
+WEB_GUARD = {
+    "read": [], "write": [], "need_path": [], "glob_tools": [], "path_keys": [],
+    "pattern_keys": [], "harmless": ["todo_write", "todowrite"],
+    "web": ["web_search", "web_fetch"], "need_url": ["web_fetch"],
 }
 
 
@@ -110,13 +119,19 @@ def ensure_guard(box):
     return _guard_loaded(box)
 
 
-def command(box, brief_path, model, effort, max_turns, rules):
+def command(box, brief_path, model, effort, max_turns, rules, web=False):
+    if web:
+        access = [
+            "--tools", WEB_TOOLS, "--allow", "WebSearch", "--allow", "WebFetch",
+            "--deny", "Read", "--deny", "Edit",
+        ]
+    else:
+        access = ["--tools", TOOLS, "--allow", "Edit(./**)", "--disable-web-search"]
     return [
         str(BINARY), "--prompt-file", str(brief_path), "--cwd", str(box), "--trust",
-        "-m", model, "--reasoning-effort", effort, "--tools", TOOLS,
-        "--permission-mode", "dontAsk", "--allow", "Edit(./**)",
-        "--deny", "Bash", "--deny", "MCPTool",
-        "--no-subagents", "--disable-web-search", "--no-memory",
+        "-m", model, "--reasoning-effort", effort, *access,
+        "--permission-mode", "dontAsk", "--deny", "Bash", "--deny", "MCPTool",
+        "--no-subagents", "--no-memory",
         "--max-turns", str(max_turns), "--rules", rules,
         "--output-format", "streaming-messages-json",
     ]

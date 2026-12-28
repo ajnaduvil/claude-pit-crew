@@ -96,9 +96,12 @@ Then just ask Claude:
 
 - "Let Grok write unit tests for `src/format.ts`."
 - "Give the docstrings in `utils/` to the pit crew."
+- "Let Grok look up what changed in the latest release of this library."
 - "How much Grok do I have left?"
 
 Claude may also offer to delegate on its own when a task is small, mechanical and easy to check.
+
+Grok runs as `grok-4.7` at high reasoning effort. Fast variants are refused, as they use more of your quota.
 
 **Good tasks:** tests for simple functions, the same edit across a few files, docstrings, fixtures, format conversions.
 **Keep in Claude:** design, hard bugs, anything where a wrong answer is hard to spot.
@@ -111,6 +114,7 @@ Claude runs these for you. To run them yourself, from the project root:
 $pc = "$HOME/.claude/skills/pit-crew/scripts/pitcrew.py"
 python $pc usage                                  # plan percent used, reset date, extra spend
 python $pc run --brief brief.md --change tests/test_x.py --read src/x.py
+python $pc research --brief question.md            # web only, no project files
 python $pc diff <run>                             # read what changed
 python $pc apply <run>                            # copy it into the project
 python $pc verdict <run> pass                     # pass, fixed or redone
@@ -133,6 +137,9 @@ there is a template in [SKILL.md](skills/pit-crew/SKILL.md).
   on code you are not allowed to share.
 - The CLI is closed software running under your account. The guard limits what its *model* does.
 - Trust your tests and your own reading of the diff, not the CLI's "done".
+
+**Web research** is a separate mode: web search and page fetch only, with no project files and no addresses on your
+PC or local network, so your code and untrusted web pages never meet in one run. Treat its answers as unverified.
 
 ## If it refuses
 
