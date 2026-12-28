@@ -58,3 +58,7 @@ tests/                            no model needed
 ```powershell
 python -m unittest discover -s tests
 ```
+
+## License
+
+[MIT](LICENSE)
